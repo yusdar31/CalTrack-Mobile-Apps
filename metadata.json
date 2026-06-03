@@ -1,0 +1,6 @@
+{
+  "name": "CalTrack AI",
+  "description": "Aplikasi Android Pencatatan Nutrisi Berbasis Foto. Cukup foto — AI langsung mencatat kalori, protein, lemak, dan karbohidrat Anda secara lokal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

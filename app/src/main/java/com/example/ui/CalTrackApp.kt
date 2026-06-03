@@ -98,6 +98,7 @@ class CalTrackViewModel(application: Application) : AndroidViewModel(application
     // Water tracker (Persisted in run-time/UI, can reset daily)
     var todayWaterCups by mutableStateOf(0)
     var todaySteps by mutableStateOf(3500)
+    var stepTarget by mutableStateOf(6000)
     var todayExerciseCalories by mutableStateOf(400)
     var todayExerciseDurationMin by mutableStateOf(120)
 
@@ -762,6 +763,14 @@ fun DashboardScreen(navController: NavHostController, viewModel: CalTrackViewMod
     val profile by viewModel.profileState.collectAsState()
     val todayEntries by viewModel.todayEntriesState.collectAsState()
 
+    var showStepsEditDialog by remember { mutableStateOf(false) }
+    var stepsInputVal by remember { mutableStateOf(viewModel.todaySteps.toString()) }
+    var targetInputVal by remember { mutableStateOf(viewModel.stepTarget.toString()) }
+
+    var showExerciseDialog by remember { mutableStateOf(false) }
+    var selectedExerciseType by remember { mutableStateOf("Jogging / Lari") }
+    var exerciseDurationInput by remember { mutableStateOf("30") }
+
     // Aggregate today's macros
     val totalCalories = todayEntries.sumOf { it.calories.toDouble() }.toFloat()
     val totalProtein = todayEntries.sumOf { it.proteinG.toDouble() }.toFloat()
@@ -1074,24 +1083,40 @@ fun DashboardScreen(navController: NavHostController, viewModel: CalTrackViewMod
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Steps Card (Left) - Interactive! Click increments steps
+                // Steps Card (Left) - Interactive! Click opens dialog to edit steps & target
                 Card(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { viewModel.todaySteps += 500 },
+                        .clickable {
+                            stepsInputVal = viewModel.todaySteps.toString()
+                            targetInputVal = viewModel.stepTarget.toString()
+                            showStepsEditDialog = true
+                        },
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = CalTrackColors.CardSlate),
                     border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.DirectionsWalk, contentDescription = "Steps icon", tint = Color(0xFFF97316), modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Langkah", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.DirectionsWalk, contentDescription = "Steps icon", tint = Color(0xFFF97316), modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Langkah", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = "Edit Target Langkah",
+                                tint = Color(0xFFF97316),
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text("Target: 6.000", color = CalTrackColors.TextMuted, fontSize = 11.sp)
+                        Text("Target: ${viewModel.stepTarget}", color = CalTrackColors.TextMuted, fontSize = 11.sp)
                         Spacer(modifier = Modifier.height(2.dp))
 
                         // Interactive steps count label
@@ -1099,7 +1124,7 @@ fun DashboardScreen(navController: NavHostController, viewModel: CalTrackViewMod
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        val stepFraction = minOf(1.0f, viewModel.todaySteps / 6000f)
+                        val stepFraction = if (viewModel.stepTarget > 0) minOf(1.0f, viewModel.todaySteps.toFloat() / viewModel.stepTarget.toFloat()) else 1.0f
                         LinearProgressIndicator(
                             progress = { stepFraction },
                             color = Color(0xFFF97316),
@@ -1115,7 +1140,7 @@ fun DashboardScreen(navController: NavHostController, viewModel: CalTrackViewMod
                     }
                 }
 
-                // Exercise Card (Right) - Interactive! Click "+ Latihan" increments burned calories
+                // Exercise Card (Right) - Interactive! Click "+ Latihan" opens exercises dialog
                 Card(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(18.dp),
@@ -1128,7 +1153,7 @@ fun DashboardScreen(navController: NavHostController, viewModel: CalTrackViewMod
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Latihan", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
-
+ 
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1140,17 +1165,16 @@ fun DashboardScreen(navController: NavHostController, viewModel: CalTrackViewMod
                             }
                             Column {
                                 Text("Durasi", color = CalTrackColors.TextMuted, fontSize = 10.sp)
-                                Text("${viewModel.todayExerciseDurationMin / 60} jam", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("${viewModel.todayExerciseDurationMin} mnt", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                         }
-
+ 
                         Spacer(modifier = Modifier.height(10.dp))
-
-                        // Interactively add exercise
+ 
+                        // Interactively add exercise via dialog selection
                         OutlinedButton(
                             onClick = {
-                                viewModel.todayExerciseCalories += 50
-                                viewModel.todayExerciseDurationMin += 15
+                                showExerciseDialog = true
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1305,6 +1329,228 @@ fun DashboardScreen(navController: NavHostController, viewModel: CalTrackViewMod
             Spacer(modifier = Modifier.height(85.dp)) // Avoid blocking FAB
         }
     }
+
+    if (showStepsEditDialog) {
+        Dialog(onDismissRequest = { showStepsEditDialog = false }) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CalTrackColors.CardSlate),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "Edit Target & Langkah 🏃",
+                        color = CalTrackColors.TextWhite,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    
+                    OutlinedTextField(
+                        value = stepsInputVal,
+                        onValueChange = { stepsInputVal = it },
+                        label = { Text("Langkah Hari Ini", color = CalTrackColors.TextMuted) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = CalTrackColors.TextWhite,
+                            unfocusedTextColor = CalTrackColors.TextWhite,
+                            focusedBorderColor = CalTrackColors.AccentGreen,
+                            unfocusedBorderColor = Color(0xFFE2E8F0)
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    
+                    Spacer(modifier = Modifier.height(10.dp))
+                    
+                    OutlinedTextField(
+                        value = targetInputVal,
+                        onValueChange = { targetInputVal = it },
+                        label = { Text("Target Langkah Harian", color = CalTrackColors.TextMuted) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = CalTrackColors.TextWhite,
+                            unfocusedTextColor = CalTrackColors.TextWhite,
+                            focusedBorderColor = CalTrackColors.AccentGreen,
+                            unfocusedBorderColor = Color(0xFFE2E8F0)
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    
+                    Spacer(modifier = Modifier.height(20.dp))
+                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(onClick = { showStepsEditDialog = false }) {
+                            Text("Batal", color = CalTrackColors.TextMuted, fontSize = 14.sp)
+                        }
+                        
+                        Button(
+                            onClick = {
+                                stepsInputVal.toIntOrNull()?.let { viewModel.todaySteps = it }
+                                targetInputVal.toIntOrNull()?.let { viewModel.stepTarget = it }
+                                showStepsEditDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CalTrackColors.AccentGreen),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Simpan", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showExerciseDialog) {
+        Dialog(onDismissRequest = { showExerciseDialog = false }) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CalTrackColors.CardSlate),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(18.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "Catat Latihan Baru 🏋️",
+                        color = CalTrackColors.TextWhite,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    
+                    Text(
+                        "Pilih jenis olahraga & durasinya:",
+                        color = CalTrackColors.TextMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    
+                    val exerciseMetRates = listOf(
+                        "Jogging / Lari" to 10,
+                        "Bersepeda" to 7,
+                        "Jalan Santai" to 4,
+                        "Berenang" to 8,
+                        "Gym & Angkat Beban" to 5,
+                        "Yoga / Peregangan" to 3
+                    )
+                    
+                    // Simple selection list
+                    exerciseMetRates.forEach { (type, rate) ->
+                        val isSelected = selectedExerciseType == type
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) CalTrackColors.LightGreen else CalTrackColors.DeepSlate)
+                                .border(1.dp, if (isSelected) CalTrackColors.AccentGreen else Color.Transparent, RoundedCornerShape(10.dp))
+                                .clickable { selectedExerciseType = type }
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = type,
+                                    color = CalTrackColors.TextWhite,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = "~$rate kkal/mnt",
+                                    color = CalTrackColors.TextMuted,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(14.dp))
+                    
+                    OutlinedTextField(
+                        value = exerciseDurationInput,
+                        onValueChange = { exerciseDurationInput = it },
+                        label = { Text("Durasi Olahraga (Menit)", color = CalTrackColors.TextMuted) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = CalTrackColors.TextWhite,
+                            unfocusedTextColor = CalTrackColors.TextWhite,
+                            focusedBorderColor = CalTrackColors.AccentGreen,
+                            unfocusedBorderColor = Color(0xFFE2E8F0)
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    
+                    Spacer(modifier = Modifier.height(10.dp))
+                    
+                    // Live dynamic burned calories estimation
+                    val minutesInt = exerciseDurationInput.toIntOrNull() ?: 0
+                    val rateMap = exerciseMetRates.toMap()
+                    val selectedRate = rateMap[selectedExerciseType] ?: 5
+                    val estimatedBurned = minutesInt * selectedRate
+                    
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFEF3C7))
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = "Estimasi Pembakaran: $estimatedBurned kkal",
+                            color = Color(0xFFB45309),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(18.dp))
+                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(onClick = { showExerciseDialog = false }) {
+                            Text("Batal", color = CalTrackColors.TextMuted, fontSize = 14.sp)
+                        }
+                        
+                        Button(
+                            onClick = {
+                                if (minutesInt > 0) {
+                                    viewModel.todayExerciseCalories += estimatedBurned
+                                    viewModel.todayExerciseDurationMin += minutesInt
+                                }
+                                showExerciseDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CalTrackColors.AccentGreen),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Simpan Latihan", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1390,10 +1636,10 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
         containerColor = CalTrackColors.DeepSlate,
         topBar = {
             TopAppBar(
-                title = { Text("AI Food Scanner via Foto", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                title = { Text("AI Food Scanner via Foto", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = CalTrackColors.TextWhite)
                     }
                 },
                 actions = {
@@ -1455,7 +1701,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = viewModel.selectedFoodTemplate!!.foodName,
-                                color = Color.White,
+                                color = CalTrackColors.TextWhite,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp
                             )
@@ -1481,7 +1727,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "Arahkan kamera ke piring makanan Anda",
-                            color = Color.White,
+                            color = CalTrackColors.TextWhite,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center
@@ -1545,8 +1791,8 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                 if (viewModel.selectedPhotoUri != null || viewModel.selectedFoodTemplate != null) {
                     OutlinedButton(
                         onClick = { viewModel.clearScanState() },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        border = BorderStroke(1.dp, Color.White),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CalTrackColors.TextWhite),
+                        border = BorderStroke(1.dp, CalTrackColors.TextMuted),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("Batalkan")
@@ -1560,7 +1806,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
             if (viewModel.selectedPhotoUri == null && viewModel.selectedFoodTemplate == null) {
                 Text(
                     text = "Template Makanan Indonesia Terverifikasi (Rekomendasi Simulator!)",
-                    color = Color.White,
+                    color = CalTrackColors.TextWhite,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     modifier = Modifier.fillMaxWidth(),
@@ -1598,7 +1844,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(template.foodName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(template.foodName, color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text(template.description, color = CalTrackColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Icon(Icons.Filled.ChevronRight, contentDescription = "Pilih", tint = CalTrackColors.AccentGreen)
@@ -1612,7 +1858,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                 Spacer(modifier = Modifier.height(30.dp))
                 CircularProgressIndicator(color = CalTrackColors.AccentGreen)
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("AI sedang menganalisis berat porsi & kandungan nutrisi...", color = Color.White, fontSize = 13.sp)
+                Text("AI sedang menganalisis berat porsi & kandungan nutrisi...", color = CalTrackColors.TextWhite, fontSize = 13.sp)
             } else if (viewModel.scanErrorMessage != null) {
                 Spacer(modifier = Modifier.height(20.dp))
                 Card(
@@ -1622,13 +1868,13 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Analis Gagal", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
-                        Text(viewModel.scanErrorMessage!!, color = Color.White, fontSize = 12.sp)
+                        Text(viewModel.scanErrorMessage!!, color = Color(0xFFEF4444), fontSize = 12.sp)
                     }
                 }
             } else if (viewModel.detectedItems.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(20.dp))
                 // Meal Type Picker
-                Text("Pilih Sesi Makan Log:", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth())
+                Text("Pilih Sesi Makan Log:", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth())
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1644,14 +1890,14 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(label, color = if (isSel) CalTrackColors.DeepSlate else Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text(label, color = if (isSel) Color.White else CalTrackColors.TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Text("Hasil Estimasi Nutrisi AI Vision", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth())
+                Text("Hasil Estimasi Nutrisi AI Vision", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.fillMaxWidth())
 
                 // List of detected components
                 var portionScaleFactor by remember { mutableStateOf(1.0f) }
@@ -1685,7 +1931,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(item.foodName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
+                                    Text(item.foodName, color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     
                                     // ✏️ Edit Action Button
@@ -1772,7 +2018,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                     .verticalScroll(rememberScrollState()),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("Suaikan Nutrisi Manual ✏️", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text("Suaikan Nutrisi Manual ✏️", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 Spacer(modifier = Modifier.height(14.dp))
 
                                 OutlinedTextField(
@@ -1780,8 +2026,10 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                     onValueChange = { editFoodName = it },
                                     label = { Text("Nama Makanan", color = CalTrackColors.TextMuted, fontSize = 12.sp) },
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White
+                                        focusedTextColor = CalTrackColors.TextWhite,
+                                        unfocusedTextColor = CalTrackColors.TextWhite,
+                                        focusedBorderColor = CalTrackColors.AccentGreen,
+                                        unfocusedBorderColor = Color(0xFFE2E8F0)
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1793,8 +2041,10 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                     label = { Text("Porsi (Gram)", color = CalTrackColors.TextMuted, fontSize = 12.sp) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White
+                                        focusedTextColor = CalTrackColors.TextWhite,
+                                        unfocusedTextColor = CalTrackColors.TextWhite,
+                                        focusedBorderColor = CalTrackColors.AccentGreen,
+                                        unfocusedBorderColor = Color(0xFFE2E8F0)
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1806,8 +2056,10 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                     label = { Text("Kalori (Kkal)", color = CalTrackColors.TextMuted, fontSize = 12.sp) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White
+                                        focusedTextColor = CalTrackColors.TextWhite,
+                                        unfocusedTextColor = CalTrackColors.TextWhite,
+                                        focusedBorderColor = CalTrackColors.AccentGreen,
+                                        unfocusedBorderColor = Color(0xFFE2E8F0)
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1823,8 +2075,10 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                         label = { Text("Protein (g)", color = CalTrackColors.TextMuted, fontSize = 10.sp) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedTextColor = Color.White,
-                                            unfocusedTextColor = Color.White
+                                            focusedTextColor = CalTrackColors.TextWhite,
+                                            unfocusedTextColor = CalTrackColors.TextWhite,
+                                            focusedBorderColor = CalTrackColors.AccentGreen,
+                                            unfocusedBorderColor = Color(0xFFE2E8F0)
                                         ),
                                         modifier = Modifier.weight(1f)
                                     )
@@ -1835,8 +2089,10 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                         label = { Text("Lemak (g)", color = CalTrackColors.TextMuted, fontSize = 10.sp) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedTextColor = Color.White,
-                                            unfocusedTextColor = Color.White
+                                            focusedTextColor = CalTrackColors.TextWhite,
+                                            unfocusedTextColor = CalTrackColors.TextWhite,
+                                            focusedBorderColor = CalTrackColors.AccentGreen,
+                                            unfocusedBorderColor = Color(0xFFE2E8F0)
                                         ),
                                         modifier = Modifier.weight(1f)
                                     )
@@ -1847,8 +2103,10 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                         label = { Text("Karbo (g)", color = CalTrackColors.TextMuted, fontSize = 10.sp) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedTextColor = Color.White,
-                                            unfocusedTextColor = Color.White
+                                            focusedTextColor = CalTrackColors.TextWhite,
+                                            unfocusedTextColor = CalTrackColors.TextWhite,
+                                            focusedBorderColor = CalTrackColors.AccentGreen,
+                                            unfocusedBorderColor = Color(0xFFE2E8F0)
                                         ),
                                         modifier = Modifier.weight(1f)
                                     )
@@ -1861,7 +2119,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     TextButton(onClick = { editingItem = null }) {
-                                        Text("Batal", color = Color.White, fontSize = 12.sp)
+                                        Text("Batal", color = CalTrackColors.TextMuted, fontSize = 12.sp)
                                     }
 
                                     Button(
@@ -1913,7 +2171,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Sesuaikan Ukuran Porsi", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Sesuaikan Ukuran Porsi", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Text(
                                 "${Math.round(portionScaleFactor * 100)}% Porsi",
                                 color = CalTrackColors.AccentGreen,
@@ -1985,7 +2243,7 @@ fun ScanScreen(navController: NavHostController, viewModel: CalTrackViewModel) {
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Petunjuk AI Vision", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Petunjuk AI Vision", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         "1. Gunakan 'Pilih Foto' untuk memuat gambar piring makan.\n" +
@@ -2041,7 +2299,7 @@ fun FoodLogScreen(navController: NavHostController, viewModel: CalTrackViewModel
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Semua Histori Log Makanan", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Semua Histori Log Makanan", color = CalTrackColors.TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 IconButton(onClick = { navController.navigate(CalTrackRoutes.SEARCH) }) {
                     Icon(Icons.Filled.Add, contentDescription = "Tambah Manual", tint = CalTrackColors.AccentGreen)
                 }
@@ -2121,7 +2379,7 @@ fun FoodListItem(entry: FoodEntry, onDelete: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.foodName,
-                    color = Color.White,
+                    color = CalTrackColors.TextWhite,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     maxLines = 1,
@@ -2216,7 +2474,7 @@ fun ReportScreen(navController: NavHostController, viewModel: CalTrackViewModel)
                 .verticalScroll(rememberScrollState())
         ) {
             Spacer(modifier = Modifier.height(16.dp))
-            Text("Laporan & Analitik Nutrisi", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Laporan & Analitik Nutrisi", color = CalTrackColors.TextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Evaluasi target energi gizi harian", color = CalTrackColors.TextMuted, fontSize = 12.sp)
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -2228,7 +2486,7 @@ fun ReportScreen(navController: NavHostController, viewModel: CalTrackViewModel)
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    Text("Konsumsi Kalori 7 Hari Terakhir", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Konsumsi Kalori 7 Hari Terakhir", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Spacer(modifier = Modifier.height(24.dp))
 
                     val maxVal = dayCalories.maxOrNull()?.coerceAtLeast(profile.calorieTarget) ?: profile.calorieTarget
@@ -2281,7 +2539,7 @@ fun ReportScreen(navController: NavHostController, viewModel: CalTrackViewModel)
                                     // Day initial
                                     Text(
                                         dayLabels[index],
-                                        color = Color.White,
+                                        color = CalTrackColors.TextWhite,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -2330,7 +2588,7 @@ fun ReportScreen(navController: NavHostController, viewModel: CalTrackViewModel)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.AutoAwesome, contentDescription = "AI Coach Idea", tint = CalTrackColors.AccentGreen, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("AI Advisor Insight", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("AI Advisor Insight", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -3341,7 +3599,7 @@ fun ProfileScreen(navController: NavHostController, viewModel: CalTrackViewModel
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text("Akun Lokal CalTrack AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Akun Lokal CalTrack AI", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text("Pencatatan on-device / 100% offline-first", color = CalTrackColors.TextMuted, fontSize = 11.sp)
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -3352,7 +3610,7 @@ fun ProfileScreen(navController: NavHostController, viewModel: CalTrackViewModel
                 colors = CardDefaults.cardColors(containerColor = CalTrackColors.CardSlate)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Informasi Fisik Tubuh", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Informasi Fisik Tubuh", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Spacer(modifier = Modifier.height(12.dp))
 
                     ProfileDataItem("Jenis Kelamin", profile.gender)
@@ -3370,7 +3628,7 @@ fun ProfileScreen(navController: NavHostController, viewModel: CalTrackViewModel
                 colors = CardDefaults.cardColors(containerColor = CalTrackColors.CardSlate)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Target Harian Hasil TDEE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Target Harian Hasil TDEE", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Spacer(modifier = Modifier.height(12.dp))
 
                     ProfileDataItem("Target Kalori", "${Math.round(profile.calorieTarget)} Kkal")
@@ -3422,21 +3680,26 @@ fun ProfileScreen(navController: NavHostController, viewModel: CalTrackViewModel
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Ketik Berat Badan Baru (kg)", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Ketik Berat Badan Baru (kg)", color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(12.dp))
 
                     OutlinedTextField(
                         value = weightInput,
                         onValueChange = { weightInput = it },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = CalTrackColors.TextWhite,
+                            unfocusedTextColor = CalTrackColors.TextWhite,
+                            focusedBorderColor = CalTrackColors.AccentGreen,
+                            unfocusedBorderColor = Color(0xFFE2E8F0)
+                        )
                     )
 
                     Spacer(modifier = Modifier.height(20.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { isEditingWeight = false }) {
-                            Text("Batal", color = Color.White)
+                            Text("Batal", color = CalTrackColors.TextMuted)
                         }
 
                         Button(
@@ -3473,7 +3736,7 @@ fun ProfileDataItem(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, color = CalTrackColors.TextMuted, fontSize = 13.sp)
-        Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text(value, color = CalTrackColors.TextWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
 
